@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Ambient video relay</title>
+<!-- YouTube relay for the Ambient app on a Samsung Frame TV. The TV app runs from a local file and YouTube refuses to play there (error 153). This page has a real web address, holds YouTube's player, passes a few commands (mute, volume, play) from the app and sends the player's events back. Usage: yt.html?v=VIDEO_ID -->
+<style>
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+iframe { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<script>
+(function () {
+  "use strict";
+  var id = (location.search.match(/[?&]v=([\w-]{11})/) || [])[1];
+  if (!id) { document.body.textContent = "No video."; return; }
+  var YT = "https://www.youtube.com";
+  var player = document.createElement("iframe");
+  player.src = YT + "/embed/" + id + "?autoplay=1&mute=1&controls=0&loop=1&playlist=" + id + "&rel=0&playsinline=1&iv_load_policy=3&disablekb=1&fs=0&enablejsapi=1&origin=" + encodeURIComponent(location.origin);
+  player.allow = "autoplay; encrypted-media";
+  player.referrerPolicy = "strict-origin-when-cross-origin";
+  player.title = "Video";
+  document.body.appendChild(player);
+  function toPlayer(func, args) { try { player.contentWindow.postMessage(JSON.stringify({ event: "command", func: func, args: args || [] }), YT); } catch (e) {} }
+  player.addEventListener("load", function () { try { player.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), YT); } catch (e) {} });
+  var ALLOWED = { mute: 1, unMute: 1, setVolume: 1, playVideo: 1, pauseVideo: 1 };
+  window.addEventListener("message", function (e) {
+    var d = null;
+    try { d = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch (err) { return; }
+    if (!d) return;
+    if (e.source === player.contentWindow) {
+      if (d.event === "onReady" || d.event === "onError" || d.event === "onStateChange") { try { window.parent.postMessage(JSON.stringify({ ambient: "yt", event: d.event, info: d.info }), "*"); } catch (err) {} }
+      return;
+    }
+    if (e.source === window.parent && d.ambient === "cmd" && ALLOWED[d.func]) {
+      var args = d.func === "setVolume" ? [Math.max(0, Math.min(100, Number(d.args && d.args[0]) || 0))] : [];
+      toPlayer(d.func, args);
+    }
+  });
+})();
+</script>
+</body>
+</html>
